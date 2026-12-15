@@ -25,6 +25,10 @@ RUNTIME = HOME / "userdata/server-runtime.json"
 CLI = Path.home() / (".t3/bin/t3.cmd" if WINDOWS else ".local/bin/t3")
 PROCESS_FLAGS = subprocess.CREATE_NO_WINDOW if WINDOWS else 0
 GITHUB = re.compile(r"(?:https://github\.com/|(?:ssh://)?git@github\.com[:/])([\w.-]+/[\w.-]+?)(?:\.git)?/?", re.I)
+POWERSHELL = re.compile(
+    r'(?:"(?:[^"]*[\\/])?(?:powershell|pwsh)(?:\.exe)?"|(?:powershell|pwsh)(?:\.exe)?)'
+    r'\s+-Command\s+(".*")', re.I,
+)
 LOCAL_PATH = r"""(?:"([^"]+)"|'([^']+)'|([^\s;&|]+))"""
 LOCATION = re.compile(
     rf"(?:(?:cd|Set-Location|Push-Location)\s+(?:-LiteralPath\s+|-Path\s+)?|"
@@ -183,6 +187,12 @@ def detect(items, run_id, pull_requests=()):
                 if len(argv) != 3 or argv[1] not in ("-c", "-lc"):
                     continue
                 command = argv[2].strip()
+            elif wrapper := POWERSHELL.fullmatch(command):
+                # T3 JSON-quotes the script, including Windows paths and nested quotes.
+                try:
+                    command = json.loads(wrapper[1]).strip()
+                except json.JSONDecodeError:
+                    continue
             location = LOCATION.match(command)
             if not location:
                 continue

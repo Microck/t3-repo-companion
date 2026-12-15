@@ -35,6 +35,16 @@ def verify(workspace):
     assert c.detect([change, command | dict(input=f"cd {sample}; custom-tool")], "r") is None
     wrapped = f"/bin/bash -lc 'cd {demo} && node --check index.js'"
     assert c.detect([command | dict(input=wrapped)], "r") == demo
+    shell = json.dumps(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe")
+    script = json.dumps(f'Set-Location -LiteralPath "{sample}"; node --check index.js')
+    powershell = command | dict(input=f"{shell} -Command {script}")
+    assert c.detect([powershell], "r") == sample
+    assert c.detect([change, powershell], "r") is None
+    assert c.detect([powershell | dict(exitCode=1)], "r") is None
+    assert c.detect([command | dict(input="pwsh -command " + json.dumps(f"git -C {demo} add ."))], "r") == demo
+    for invalid in (f"{shell} -File {script}", f"other.exe -Command {script}",
+                    f"{shell} -Command {script} extra", f'{shell} -Command "bad\\q"'):
+        assert c.detect([command | dict(input=invalid)], "r") is None
     assert c.detect([command], "r") == sample
     assert c.detect([command | dict(input=f"cd {demo} && node --check index.js")], "r") == demo
     assert c.detect([command | dict(input=f"git -C {demo} add .")], "r") == demo
