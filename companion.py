@@ -47,6 +47,18 @@ DIRECT = re.compile(
 )
 
 
+def same(path, root):
+    # T3 keeps paths as given, so a symlinked home makes them differ from resolved ones.
+    return Path(path).resolve() == root
+
+
+def via_home(root):
+    """Spell a resolved path the way the user does when their home is a symlink."""
+    home = Path.home()
+    real = home.resolve()
+    return home / root.relative_to(real) if root.is_relative_to(real) else root
+
+
 def finished_turns(events):
     threads = {}
     fields = ("id", "projectId", "worktreePath", "latestRunId", "latestRunCompletedAt",
@@ -80,7 +92,8 @@ def finished_turns(events):
         remember(thread)
         current = threads[thread["id"]]
         if (event["location"] != "active" or current["lineage"]["relationshipToParent"]
-                or Path(current["worktreePath"] or "").parent != HOME / "scratch"):
+                or not current["worktreePath"]
+                or not same(Path(current["worktreePath"]).parent, HOME / "scratch")):
             continue
         if current["status"] != old.get("status"):
             logging.info("Scratch %s status=%s", current["id"], current["status"])
@@ -291,8 +304,10 @@ class Client:
     def brand(self, project):
         if project.get("faviconPath") or project.get("projectIcon"):
             return project
-        root = Path(project["workspaceRoot"])
+        workspace = Path(project["workspaceRoot"])
+        root = workspace.resolve()
         if durable(root) and (image := logo(root)):
+            image = str(workspace / Path(image).relative_to(root))
             return self.projects(dict(type="project.update", commandId=str(uuid.uuid4()),
                                       projectId=project["id"], faviconPath=image))
         return project
@@ -301,23 +316,24 @@ class Client:
         if not durable(root):
             return
         projects = self.projects()["projects"]
-        if not any(p["id"] == thread["projectId"] and Path(p["workspaceRoot"]) == HOME / "scratch"
+        if not any(p["id"] == thread["projectId"] and same(p["workspaceRoot"], HOME / "scratch")
                    for p in projects):
             return
-        matches = [p for p in projects if Path(p["workspaceRoot"]) == root]
+        matches = [p for p in projects if same(p["workspaceRoot"], root)]
         if not matches:
             repo = github_repo(root)
             if not repo:
                 return
             project = self.projects(dict(type="project.create", projectId=str(uuid.uuid4()),
-                                         commandId=str(uuid.uuid4()), title=repo.split("/")[1], workspaceRoot=str(root)))
+                                         commandId=str(uuid.uuid4()), title=repo.split("/")[1],
+                                         workspaceRoot=str(via_home(root))))
         elif len(matches) == 1 and not matches[0]["archivedAt"] and not matches[0]["deletedAt"]:
             project = matches[0]
         else:
             return
         moved = self.call("threads.moveWorkspace", threadId=thread["id"],
                           target=dict(type="project", projectId=project["id"]))
-        if Path(moved["cwd"]) != root:
+        if not same(moved["cwd"], root):
             raise RuntimeError("Unexpected destination")
         logging.info("Moved %s to %s", thread["id"], project["title"])
         try:

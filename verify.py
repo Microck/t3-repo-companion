@@ -1,15 +1,59 @@
 """Run only with an isolated T3 home, its single disposable thread and two test repos."""
 import json
+import os
 import subprocess
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 import companion as c
+
+
+def verify_symlinked_home(workspace):
+    """T3 reports paths through a symlinked home, while the companion resolves them."""
+    real, link = workspace / "real", workspace / "link"
+    repo = real / "orbit"
+    (real / ".t3/scratch/thread").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", repo], check=True)
+    subprocess.run(["git", "-C", repo, "remote", "add", "origin", "https://github.com/example/orbit.git"], check=True)
+    (repo / "logo.svg").write_text("<svg/>")
+    link.symlink_to(real, target_is_directory=True)
+    real, repo = real.resolve(), repo.resolve()
+    thread = dict(id="t", projectId="s", worktreePath=str(link / ".t3/scratch/thread"), latestRunId="r",
+                  latestRunCompletedAt=None, activeRunId="r", lineage=dict(relationshipToParent=None),
+                  status="running")
+    ended = dict(kind="thread.patched", threadId="t", location="active",
+                 patch=dict(activeRunId=None, latestRunCompletedAt="2026-12-13T10:00:00Z"))
+    scratch = dict(id="s", workspaceRoot=str(link / ".t3/scratch"))
+    existing = dict(id="p", title="orbit", workspaceRoot=str(link / "orbit"), archivedAt=None, deletedAt=None)
+    with patch.object(c, "HOME", real / ".t3"), patch.object(c.Path, "home", return_value=link):
+        snapshot = dict(kind="snapshot", snapshot=dict(schemaVersion=2, threads=[thread]))
+        completed, = c.finished_turns([snapshot, ended])
+        for projects in ([scratch], [scratch, existing]):
+            writes = []
+
+            class Fake(c.Client):
+                def projects(self, create=None):
+                    if not create:
+                        return dict(projects=projects)
+                    writes.append(create)
+                    return existing
+
+                def call(self, method, **payload):
+                    return dict(cwd=str(link / "orbit"))
+
+            Fake(0, "").assign(completed, repo)
+            created = [w for w in writes if w["type"] == "project.create"]
+            assert [w["workspaceRoot"] for w in created] == ([] if existing in projects else [str(link / "orbit")])
+            assert writes[-1]["faviconPath"] == str(link / "orbit/logo.svg")
 
 
 def verify(workspace):
     if not (c.HOME.parent == Path(tempfile.gettempdir()) and c.HOME.name.startswith("t3-companion-")):
         raise RuntimeError("Requires disposable test home")
+    if os.name != "nt":
+        # durable() rejects temporary folders, so this needs the same checkout location as the rest.
+        verify_symlinked_home(workspace / "symlinked")
     runtime = json.loads(c.RUNTIME.read_text())
     assert runtime["host"] == "127.0.0.1"
     demo, sample = workspace / "site", workspace / "sample"
