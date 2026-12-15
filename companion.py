@@ -52,6 +52,10 @@ def same(path, root):
     return Path(path).resolve() == root
 
 
+def scratch():
+    return (HOME / "scratch").resolve()
+
+
 def via_home(root):
     """Spell a resolved path the way the user does when their home is a symlink."""
     home = Path.home()
@@ -93,7 +97,7 @@ def finished_turns(events):
         current = threads[thread["id"]]
         if (event["location"] != "active" or current["lineage"]["relationshipToParent"]
                 or not current["worktreePath"]
-                or not same(Path(current["worktreePath"]).parent, HOME / "scratch")):
+                or not same(Path(current["worktreePath"]).parent, scratch())):
             continue
         if current["status"] != old.get("status"):
             logging.info("Scratch %s status=%s", current["id"], current["status"])
@@ -118,6 +122,12 @@ def checkout(name):
     return None
 
 
+def changed_checkout(name):
+    # A changed symlink can point into another checkout. Only trust it when both ends agree.
+    root = checkout(str(Path(name).parent))
+    return root if root == checkout(name) else None
+
+
 def github_repo(root):
     if not (root / ".git").is_dir():
         return None
@@ -130,7 +140,7 @@ def github_repo(root):
 
 
 def durable(root):
-    excluded = [HOME / "scratch", Path(tempfile.gettempdir()).resolve()]
+    excluded = [scratch(), Path(tempfile.gettempdir()).resolve()]
     if WINDOWS:
         excluded.append(Path("C:/Temp"))
     else:
@@ -192,7 +202,7 @@ def detect(items, run_id, pull_requests=()):
         if item["type"] == "file_change":
             current_work |= current
             paths = [p for c in item.get("changes", []) for p in (c["path"], c.get("oldPath")) if p]
-            roots.update(checkout(p) for p in paths or [item["fileName"]])
+            roots.update(changed_checkout(p) for p in paths or [item["fileName"]])
         elif item["type"] == "command_execution" and item.get("exitCode") == 0:
             command = item["input"].strip()
             if command.startswith(("/bin/bash ", "/usr/bin/bash ", "/bin/sh ", "/bin/zsh ")):
@@ -316,7 +326,7 @@ class Client:
         if not durable(root):
             return
         projects = self.projects()["projects"]
-        if not any(p["id"] == thread["projectId"] and same(p["workspaceRoot"], HOME / "scratch")
+        if not any(p["id"] == thread["projectId"] and same(p["workspaceRoot"], scratch())
                    for p in projects):
             return
         matches = [p for p in projects if same(p["workspaceRoot"], root)]

@@ -19,6 +19,21 @@ def verify_symlinked_home(workspace):
     (repo / "logo.svg").write_text("<svg/>")
     link.symlink_to(real, target_is_directory=True)
     real, repo = real.resolve(), repo.resolve()
+    other = real / "other"
+    subprocess.run(["git", "init", "-q", other], check=True)
+    subprocess.run(["git", "-C", other, "remote", "add", "origin", "https://github.com/example/other.git"], check=True)
+    (other / "shared.py").write_text("")
+    (repo / "shared.py").symlink_to(other / "shared.py")
+    linked = dict(runId="r", type="file_change", status="completed", fileName=str(repo / "shared.py"))
+    assert c.detect([linked], "r") is None
+    assert c.detect([linked | dict(fileName=str(link / "orbit/logo.svg"))], "r") == repo
+    moved_scratch = workspace / "moved"
+    (moved_scratch / "scratch/thread").mkdir(parents=True)
+    (workspace / "t3").mkdir()
+    (workspace / "t3/scratch").symlink_to(moved_scratch / "scratch", target_is_directory=True)
+    with patch.object(c, "HOME", (workspace / "t3").resolve()):
+        assert c.same(workspace / "t3/scratch", c.scratch())
+        assert not c.durable((moved_scratch / "scratch/thread").resolve())
     thread = dict(id="t", projectId="s", worktreePath=str(link / ".t3/scratch/thread"), latestRunId="r",
                   latestRunCompletedAt=None, activeRunId="r", lineage=dict(relationshipToParent=None),
                   status="running")
@@ -40,6 +55,7 @@ def verify_symlinked_home(workspace):
                     return existing
 
                 def call(self, method, **payload):
+                    assert payload["target"]["projectId"] == "p"
                     return dict(cwd=str(link / "orbit"))
 
             Fake(0, "").assign(completed, repo)
