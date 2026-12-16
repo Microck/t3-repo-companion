@@ -4,6 +4,6 @@
   <img src=".github/assets/before-after.png" width="800" alt="The same T3 Code thread before and after assignment, moving from No project to orbit">
 </div>
 
-It creates missing [T3 Code](https://github.com/pingdotgg/t3code) projects using the GitHub repo's name and logo. It runs locally on Windows and Linux and uses no AI tokens.
+It creates missing [T3 Code](https://github.com/pingdotgg/t3code) projects using the GitHub repo's name and logo. It runs locally on Windows, macOS and Linux and uses no AI tokens.
 
 [Install](docs/setup.md#run-it) · [How it works](docs/setup.md#what-qualifies) · [MIT](LICENSE)
