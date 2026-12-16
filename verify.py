@@ -65,7 +65,7 @@ def verify_symlinked_home(workspace):
 
 
 def verify(workspace):
-    if not (c.HOME.parent == Path(tempfile.gettempdir()) and c.HOME.name.startswith("t3-companion-")):
+    if not (c.HOME.parent == Path(tempfile.gettempdir()).resolve() and c.HOME.name.startswith("t3-companion-")):
         raise RuntimeError("Requires disposable test home")
     if os.name != "nt":
         # durable() rejects temporary folders, so this needs the same checkout location as the rest.

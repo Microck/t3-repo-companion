@@ -4,11 +4,11 @@ Start a thread in **No project** and work in a local GitHub checkout. When the t
 
 For example, running `cd /home/me/work/orbit && node --check index.js` in a successful agent turn can move the thread to **orbit**. Future turns start in that checkout. Files stay where they were. To undo a move, use the thread menu in T3 and choose **Move to project**.
 
-This independent utility runs on the same machine as the T3 server. It makes no model calls and requires no GitHub token. It uses T3's internal protocol, so a T3 update can break it. Tested with T3 Code Nightly 0.1.17-nightly.20261212.6133 on Windows and Ubuntu.
+This independent utility runs on the same machine as the T3 server. It makes no model calls and requires no GitHub token. It uses T3's internal protocol, so a T3 update can break it. Tested with T3 Code Nightly 0.1.17-nightly.20261212.6133 on Windows and Ubuntu, and with 0.1.17-nightly.20261216.6303 on macOS.
 
 ## Run it
 
-You need Git, Python 3.10 or later and a running T3 server with the bundled CLI. Check that the CLI is at `~/.t3/bin/t3.cmd` on Windows or `~/.local/bin/t3` on Linux. Use a writable directory outside your system temp folder.
+You need Git, Python 3.10 or later and a running T3 server with the bundled CLI. Check that the CLI is at `~/.t3/bin/t3.cmd` on Windows or `~/.local/bin/t3` on Linux and macOS. Use a writable directory outside your system temp folder.
 
 ### Windows (PowerShell)
 
@@ -40,6 +40,15 @@ systemctl --user daemon-reload
 systemctl --user enable --now t3-repo-companion
 ```
 
+### macOS
+
+Install it the same way as on Linux. Stop the foreground process with Ctrl+C before enabling the optional launchd agent. The agent expects the installation path above.
+
+```sh
+cp com.t3.repo-companion.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.t3.repo-companion.plist
+```
+
 Check `companion.log` beside the script for a connection message. Run one copy per T3 server. For linked devices, install it on each machine that owns threads. Set `T3CODE_HOME` if your server uses a different data directory.
 
 ## What qualifies
@@ -55,7 +64,7 @@ Detection is conservative but incomplete. Hidden tool activity, partial history 
 
 The companion uses the local CLI to issue a temporary session with `orchestration:read` and `orchestration:operate`. It reads thread activity, which can include code and command output, and can update projects and move threads. It connects over loopback. Logs include thread IDs and project names. Review the script before running it on a machine with private work.
 
-To stop automatic startup, end and disable the Windows task or run `systemctl --user disable --now t3-repo-companion` on Linux. Removing the companion does not reverse previous moves or delete T3 projects.
+To stop automatic startup, end and disable the Windows task or run `systemctl --user disable --now t3-repo-companion` on Linux, or `launchctl bootout gui/$(id -u)/com.t3.repo-companion` and delete the plist on macOS. Removing the companion does not reverse previous moves or delete T3 projects.
 
 ## Verify with disposable data
 

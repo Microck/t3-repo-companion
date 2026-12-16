@@ -145,7 +145,8 @@ def durable(root):
         excluded.append(Path("C:/Temp"))
     else:
         excluded.extend([Path("/tmp"), Path("/var/tmp"), Path("/dev/shm")])
-    return not any(root.is_relative_to(folder) for folder in excluded)
+    # macOS links /tmp and /var/tmp into /private, and roots arrive resolved.
+    return not any(root.is_relative_to(folder.resolve()) for folder in excluded)
 
 
 def logo(root):
