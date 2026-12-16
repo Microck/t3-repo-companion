@@ -140,7 +140,7 @@ def github_repo(root):
 
 
 def durable(root):
-    excluded = [scratch(), Path(tempfile.gettempdir()).resolve()]
+    excluded = [scratch(), Path(tempfile.gettempdir())]
     if WINDOWS:
         excluded.append(Path("C:/Temp"))
     else:
